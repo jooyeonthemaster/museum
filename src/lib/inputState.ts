@@ -10,3 +10,18 @@ export const inputState = {
   lookDeltaX: 0,
   lookDeltaY: 0,
 };
+
+// ── Transient player pose channel ───────────────────────────────
+// Written every frame by PlayerController (mutated in place — zero
+// allocation), read transiently by consumers that drive their OWN raf
+// loop (Minimap). This deliberately bypasses the zustand store so the
+// 60fps pose stream does NOT trigger React re-renders. Pose that React
+// genuinely needs reactively (currentRoom highlight) still goes through
+// the store, but only on change (low frequency).
+export const playerPose = {
+  x: 0,
+  y: 1.65,
+  z: 5,
+  /** yaw in radians (camera heading) */
+  yaw: 0,
+};

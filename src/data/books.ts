@@ -1,3 +1,7 @@
+// 유물 형태 — 렌더 분기의 단일 출처. DESIGN_BIBLE §5 참조.
+//  book  = 선장본(thread-bound) · scroll = 두루마리 · stele = 석각 · set = 다권 책갑
+export type ArtifactForm = 'book' | 'scroll' | 'stele' | 'set';
+
 export interface Book {
   id: string;
   title: string;
@@ -19,6 +23,8 @@ export interface Book {
   roomId: string;
   unescoRegistered: boolean;
   nationalTreasureNo?: string;
+  /** 렌더 형태 — book이 기본. ArtifactPedestal이 이 값으로 모델을 분기한다. */
+  form: ArtifactForm;
 }
 
 export interface BidEntry {
@@ -62,6 +68,7 @@ export const books: Book[] = [
     roomId: 'printing',
     unescoRegistered: false,
     nationalTreasureNo: '국보 제126호',
+    form: 'scroll',
   },
   {
     id: 'jikji',
@@ -86,6 +93,7 @@ export const books: Book[] = [
     bookSize: [0.65, 0.9, 0.13],
     roomId: 'printing',
     unescoRegistered: true,
+    form: 'book',
   },
   {
     id: 'worin',
@@ -110,6 +118,7 @@ export const books: Book[] = [
     roomId: 'printing',
     unescoRegistered: false,
     nationalTreasureNo: '국보 제320호',
+    form: 'book',
   },
 
   // ── 왕실 기록 (Royal) ──
@@ -136,6 +145,7 @@ export const books: Book[] = [
     roomId: 'royal',
     unescoRegistered: true,
     nationalTreasureNo: '국보 제151호',
+    form: 'set',
   },
   {
     id: 'seungjeongwon',
@@ -160,6 +170,7 @@ export const books: Book[] = [
     roomId: 'royal',
     unescoRegistered: true,
     nationalTreasureNo: '국보 제303호',
+    form: 'set',
   },
   {
     id: 'uigwe',
@@ -183,6 +194,7 @@ export const books: Book[] = [
     bookSize: [0.7, 0.95, 0.18],
     roomId: 'royal',
     unescoRegistered: true,
+    form: 'set',
   },
 
   // ── 사상과 언어 (Thought) ──
@@ -210,6 +222,7 @@ export const books: Book[] = [
     roomId: 'thought',
     unescoRegistered: true,
     nationalTreasureNo: '국보 제70호',
+    form: 'book',
   },
   {
     id: 'samgukyusa',
@@ -234,6 +247,7 @@ export const books: Book[] = [
     roomId: 'thought',
     unescoRegistered: false,
     nationalTreasureNo: '국보 제306호',
+    form: 'book',
   },
   {
     id: 'yongbi',
@@ -257,6 +271,7 @@ export const books: Book[] = [
     bookSize: [0.6, 0.85, 0.12],
     roomId: 'thought',
     unescoRegistered: false,
+    form: 'book',
   },
 
   // ── 의학과 과학 (Science) ──
@@ -282,6 +297,7 @@ export const books: Book[] = [
     bookSize: [0.75, 1.0, 0.2],
     roomId: 'science',
     unescoRegistered: true,
+    form: 'book',
   },
   {
     id: 'hyangyak',
@@ -305,6 +321,7 @@ export const books: Book[] = [
     bookSize: [0.65, 0.9, 0.17],
     roomId: 'science',
     unescoRegistered: false,
+    form: 'book',
   },
   {
     id: 'cheonsang',
@@ -329,6 +346,7 @@ export const books: Book[] = [
     roomId: 'science',
     unescoRegistered: false,
     nationalTreasureNo: '국보 제228호',
+    form: 'stele',
   },
 ];
 

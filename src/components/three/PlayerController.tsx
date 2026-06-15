@@ -3,71 +3,39 @@
 import { useRef, useEffect } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
-import {
-  PLAYER_HEIGHT,
-  PLAYER_SPEED,
-  MOUSE_SENSITIVITY,
-  ROOM_WIDTH,
-  ROOM_DEPTH,
-  CORRIDOR_WIDTH,
-} from '@/lib/constants';
-import { inputState } from '@/lib/inputState';
+import { PLAYER_HEIGHT, PLAYER_SPEED, MOUSE_SENSITIVITY } from '@/lib/constants';
+import { inputState, playerPose } from '@/lib/inputState';
+import { canWalk, detectZone } from '@/lib/navmesh';
 import { useGalleryStore } from '@/stores/galleryStore';
 import { useAuctionStore } from '@/stores/auctionStore';
-import { rooms } from '@/data/rooms';
 
-function canGo(nx: number, nz: number): boolean {
-  const RW = ROOM_WIDTH;
-  const RD = ROOM_DEPTH;
-  const CW = CORRIDOR_WIDTH;
-  const hr = 0.35;
-
-  for (const room of rooms) {
-    const [rx, , rz] = room.position;
-    if (
-      Math.abs(nx - rx) < RW / 2 - hr &&
-      Math.abs(nz - rz) < RD / 2 - hr
-    ) {
-      return true;
-    }
-  }
-
-  const hw = CW / 2 - hr;
-  if (Math.abs(nx) < hw && nz > -22 + RD / 2 - hr && nz < -RD / 2 + hr)
-    return true;
-  if (Math.abs(nx) < hw && nz < 22 - RD / 2 + hr && nz > RD / 2 - hr)
-    return true;
-  if (Math.abs(nz) < hw && nx > -22 + RW / 2 - hr && nx < -RW / 2 + hr)
-    return true;
-  if (Math.abs(nz) < hw && nx < 22 - RW / 2 + hr && nx > RW / 2 - hr)
-    return true;
-
-  return false;
-}
-
-function detectRoom(x: number, z: number): string {
-  const RW = ROOM_WIDTH;
-  const RD = ROOM_DEPTH;
-
-  for (const room of rooms) {
-    const [rx, , rz] = room.position;
-    if (Math.abs(x - rx) < RW / 2 && Math.abs(z - rz) < RD / 2) {
-      return room.id;
-    }
-  }
-  return 'corridor';
-}
-
+// ── Why rooms are never proximity-unmounted ─────────────────────
+// An earlier build unmounted the two perpendicular rooms (+their lights) when
+// you stood deep inside a room, to trim draw calls. But three.js forward
+// rendering bakes the per-light-type COUNTS into every material's program
+// cache key, so adding/removing a room's ~8 lights invalidated EVERY visible
+// material and forced a full-scene synchronous shader RECOMPILE on the next
+// frame — measured at 5000–9500 ms freezes on every doorway crossing (a cached
+// revisit collapsed to 150 ms, isolating new-program compilation as the cause).
+// The fix: keep all 4 rooms mounted permanently so the light count is INVARIANT
+// across movement → zero recompiles. The steady-state worst case is now the
+// lobby (all rooms in view), which prior profiling already confirmed smooth;
+// occluded rooms are frustum-culled at raster time, so this is pixel-identical.
 export default function PlayerController() {
   const { camera, gl } = useThree();
   const isPanelOpen = useAuctionStore((s) => s.isPanelOpen);
+  const inspecting = useAuctionStore((s) => s.inspecting);
+  const focusTarget = useAuctionStore((s) => s.focusTarget);
   const setCurrentRoom = useGalleryStore((s) => s.setCurrentRoom);
-  const setPlayerPosition = useGalleryStore((s) => s.setPlayerPosition);
-  const setPlayerRotation = useGalleryStore((s) => s.setPlayerRotation);
 
   const lastRoom = useRef('lobby');
   const velocity = useRef(new THREE.Vector3());
   const dirVec = useRef(new THREE.Vector3());
+
+  // Cinematic inspect targets
+  const camTarget = useRef(new THREE.Vector3());
+  const lookTarget = useRef(new THREE.Vector3());
+  const tmpObj = useRef(new THREE.Object3D());
 
   // Camera orientation
   const yaw = useRef(0);
@@ -162,9 +130,23 @@ export default function PlayerController() {
   }, [camera, gl]);
 
   useFrame((_, delta) => {
-    if (isPanelOpen) return;
-
     const dt = Math.min(delta, 0.05);
+
+    // ── Cinematic inspect: fly camera to focus, keep yaw/pitch synced ──
+    if (isPanelOpen) {
+      if (inspecting && focusTarget) {
+        camTarget.current.set(focusTarget.cam[0], focusTarget.cam[1], focusTarget.cam[2]);
+        lookTarget.current.set(focusTarget.look[0], focusTarget.look[1], focusTarget.look[2]);
+        camera.position.lerp(camTarget.current, Math.min(1, dt * 3));
+        tmpObj.current.position.copy(camera.position);
+        tmpObj.current.lookAt(lookTarget.current);
+        camera.quaternion.slerp(tmpObj.current.quaternion, Math.min(1, dt * 3.5));
+        eulerRef.current.setFromQuaternion(camera.quaternion, 'YXZ');
+        yaw.current = eulerRef.current.y;
+        pitch.current = eulerRef.current.x;
+      }
+      return;
+    }
 
     // Consume look deltas
     yaw.current -= inputState.lookDeltaX;
@@ -202,12 +184,12 @@ export default function PlayerController() {
     const nx = camera.position.x + vel.x * dt;
     const nz = camera.position.z + vel.z * dt;
 
-    if (canGo(nx, camera.position.z)) {
+    if (canWalk(nx, camera.position.z)) {
       camera.position.x = nx;
     } else {
       vel.x = 0;
     }
-    if (canGo(camera.position.x, nz)) {
+    if (canWalk(camera.position.x, nz)) {
       camera.position.z = nz;
     } else {
       vel.z = 0;
@@ -215,15 +197,20 @@ export default function PlayerController() {
 
     camera.position.y = PLAYER_HEIGHT;
 
-    // Zone detection
-    const room = detectRoom(camera.position.x, camera.position.z);
+    // Zone detection (drives HUD/minimap room label only — all rooms stay
+    // mounted, so this no longer gates geometry/lights and cannot cause jank).
+    const room = detectZone(camera.position.x, camera.position.z);
     if (room !== lastRoom.current && room !== 'corridor') {
       lastRoom.current = room;
       setCurrentRoom(room);
     }
 
-    setPlayerPosition([camera.position.x, camera.position.y, camera.position.z]);
-    setPlayerRotation(yaw.current);
+    // Transient pose channel (zero-alloc, no store write → no React
+    // re-render). Minimap reads this inside its own raf loop.
+    playerPose.x = camera.position.x;
+    playerPose.y = camera.position.y;
+    playerPose.z = camera.position.z;
+    playerPose.yaw = yaw.current;
   });
 
   return null;
